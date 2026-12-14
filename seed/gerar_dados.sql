@@ -106,13 +106,15 @@ JOIN planos p       ON p.nome = 'Fibra 300';
 
 -- Métricas -----------------------------------------------------------------
 -- Perfil de cada enlace: velocidade de referência (plano do cliente na CPE,
--- capacidade nos demais), fator de carga fixo e latência base por camada.
+-- capacidade nos demais), fator de carga fixo por enlace e latência base por camada.
 CREATE TEMP TABLE perfil AS
 SELECT e.id AS enlace_id,
        d.hostname,
        e.capacidade_mbps::numeric AS capacidade,
        coalesce(p.download_mbps, e.capacidade_mbps)::numeric AS referencia,
-       0.15 + 0.5 * ((e.id * 7919) % 100) / 100.0 AS carga,
+       -- contrato suspenso: CPE praticamente sem tráfego
+       CASE WHEN c.status = 'suspenso' THEN 0.01
+            ELSE 0.15 + 0.5 * ((e.id * 7919) % 100) / 100.0 END AS carga,
        CASE d.tipo WHEN 'cpe' THEN 3 WHEN 'olt' THEN 2 WHEN 'switch' THEN 1 ELSE 0.5 END AS latencia_base
 FROM enlaces e
 JOIN equipamentos d ON d.id = e.destino_id
