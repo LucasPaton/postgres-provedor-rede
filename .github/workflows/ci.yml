@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  banco:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: provedor
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: provedor
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cliente psql
+        run: |
+          command -v psql || (sudo apt-get update && sudo apt-get install -y postgresql-client)
+          psql --version
+          psql -Atc 'SELECT version()'
+
+      - name: Migrações, dados, testes, consultas e benchmark
+        run: bash run_tests.sh
+
+      - name: Resumo do benchmark
+        if: success()
+        run: |
+          {
+            echo '## EXPLAIN (ANALYZE, BUFFERS): consulta de 1 hora'
+            echo '```'
+            grep -E '^===|Execution Time|Buffers: shared|Scan on|brin|btree|heap' saida/explain_brin.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: saida-ci
+          path: saida/
